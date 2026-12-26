@@ -27,6 +27,15 @@ Install the following on **all machines** (Coordinator + Workers):
 
 ---
 
+## **0. Clone the Repository**
+
+```bash
+git clone https://github.com/nivedpatel1403/Crowd-Compute.git
+cd Crowd-Compute
+```
+
+---
+
 ## **1. Network Configuration (Required for Multi-Device Deployments)**
 
 Workers must connect to the Coordinator through its IP.
@@ -217,8 +226,25 @@ core/plugins/
     sort_map.py         → Map step for sorting
     sort_reduce.py      → Reduce step for sorting
 core/images/            → Dockerfiles for plugin containers
+crowdcompute-client/    → React + TypeScript + Vite frontend dashboard
+tests/                  → Test scripts for job submission
 file_storage/           → Uploaded files + task results
+docker-compose.yml      → Multi-container local setup
 ```
+
+---
+
+# 🖥️ Frontend Dashboard (`crowdcompute-client`)
+
+The repository includes a React + TypeScript + Vite web client for interacting with the Coordinator.
+
+```bash
+cd crowdcompute-client
+npm install
+npm run dev
+```
+
+---
 
 ---
 

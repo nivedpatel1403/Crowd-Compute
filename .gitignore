@@ -1,6 +1,10 @@
 .venv
 __pycache__
+*.pyc
 file_storage
 worker_data
 .env
 rockyou.txt
+node_modules/
+crowdcompute-client/dist/
+.DS_Store
