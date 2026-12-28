@@ -1,32 +1,85 @@
 services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - crowd-net
+
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:a983f12acfd924339915814eac52147034055aaf58d3f1374f1f51dd4a1bc8e9
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+    volumes:
+      - minio_data:/data
+    networks:
+      - crowd-net
+
   coordinator:
     build:
       context: .
       dockerfile: core/coordinator/Dockerfile
+    depends_on:
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
     ports:
       - "8000:8000"
-    volumes:
-      - ./file_storage:/app/file_storage
     environment:
       - COORDINATOR_BASE_URL=http://coordinator:8000
+      - REDIS_URL=redis://redis:6379/0
+      - S3_ENDPOINT_URL=http://minio:9000
+      - S3_WORKER_ENDPOINT_URL=http://minio:9000
+      - S3_PUBLIC_ENDPOINT_URL=http://localhost:9000
+      - S3_ACCESS_KEY=minioadmin
+      - S3_SECRET_KEY=minioadmin
+      - S3_BUCKET=crowdcompute
+      - CROWDCOMPUTE_API_KEY=${CROWDCOMPUTE_API_KEY:-crowdcompute-dev-api-key}
+      - CROWDCOMPUTE_JWT_SECRET=${CROWDCOMPUTE_JWT_SECRET:-crowdcompute-dev-jwt-secret}
+      - TASK_LEASE_SECONDS=15
+      - REAPER_INTERVAL_SECONDS=3
     networks:
       - crowd-net
-    
+
   worker:
     build:
       context: .
       dockerfile: core/worker/Dockerfile
     depends_on:
       - coordinator
+    cpus: "2.0"
     environment:
       - COORDINATOR_URL=http://coordinator:8000
-    # --- NEW: Mount the Docker Socket ---
+      - CROWDCOMPUTE_API_KEY=${CROWDCOMPUTE_API_KEY:-crowdcompute-dev-api-key}
+      - HEARTBEAT_INTERVAL_SECONDS=5
+      - WORKER_DATA_DIR=/app/worker_data
+      - OMP_NUM_THREADS=1
+      - OPENBLAS_NUM_THREADS=1
+      - MKL_NUM_THREADS=1
+      - NUMEXPR_NUM_THREADS=1
+      - VECLIB_MAXIMUM_THREADS=1
     volumes:
-      - ./worker_data:/app/core/worker/worker_data
+      - ./worker_data:/app/worker_data
       - /var/run/docker.sock:/var/run/docker.sock
-    # ------------------------------------
     networks:
       - crowd-net
+
+volumes:
+  redis_data:
+  minio_data:
 
 networks:
   crowd-net:
