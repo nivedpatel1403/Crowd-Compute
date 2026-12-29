@@ -1,6 +1,7 @@
 FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/app
 
 WORKDIR /app
 
@@ -8,12 +9,9 @@ COPY ./core/worker/requirements.txt /app/requirements.txt
 
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY ./core/worker /app/
+COPY ./core/__init__.py /app/core/__init__.py
+COPY ./core/common /app/core/common
+COPY ./core/plugins /app/core/plugins
+COPY ./core/worker /app/core/worker
 
-COPY ./core/common/schema.py /app/schema.py
-
-COPY ./core/plugins /app/plugins
-
-EXPOSE 8000
-
-CMD ["python", "main.py"]
+CMD ["python", "-m", "core.worker.main"]
