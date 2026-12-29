@@ -127,8 +127,38 @@ def test_hashcat_dood_container_hardening(tmp_path, monkeypatch):
 
 
 def test_parse_cracked_password_handles_colons_and_strips_hash(test_client):
-    assert parse_cracked_password("8743b52063cd84097a65d1633f5c74f5:hashcat\n") == "hashcat"
-    assert parse_cracked_password("8743b52063cd84097a65d1633f5c74f5:my:pass:123\r\n") == "my:pass:123"
+    # Unsalted (case-insensitive target_hash prefix)
+    assert (
+        parse_cracked_password(
+            "8743b52063cd84097a65d1633f5c74f5:hashcat\n",
+            target_hash="8743B52063CD84097A65D1633F5C74F5",
+        )
+        == "hashcat"
+    )
+    # Salted (hash_mode 10: "<hash>:<salt>:<password>")
+    salted_target = "5e884898da28047151d0e56f8dc6292773603d0d:mysalt"
+    assert (
+        parse_cracked_password(
+            "5E884898DA28047151D0E56F8DC6292773603D0D:mysalt:secretpw\n",
+            target_hash=salted_target,
+        )
+        == "secretpw"
+    )
+    # Password containing ":" (unsalted and salted)
+    assert (
+        parse_cracked_password(
+            "8743b52063cd84097a65d1633f5c74f5:my:pass:123\r\n",
+            target_hash="8743b52063cd84097a65d1633f5c74f5",
+        )
+        == "my:pass:123"
+    )
+    assert (
+        parse_cracked_password(
+            "5e884898da28047151d0e56f8dc6292773603d0d:mysalt:my:pass:123\r\n",
+            target_hash=salted_target,
+        )
+        == "my:pass:123"
+    )
     assert parse_cracked_password("") == ""
 
     client, _, storage = test_client
@@ -136,12 +166,13 @@ def test_parse_cracked_password_handles_colons_and_strips_hash(test_client):
     submit = client.post(
         "/submit-job/hashcat_crack",
         files={"file": ("wl.txt", b"my:pass:123\n", "text/plain")},
-        data={"target_hash": "8743b52063cd84097a65d1633f5c74f5", "hash_mode": "0", "num_chunks": "1"},
+        data={"target_hash": salted_target, "hash_mode": "10", "num_chunks": "1"},
     )
+    assert submit.status_code == 200
     job_id = submit.json()["job_id"]
     task = client.post("/get-task", params={"worker_id": wid}, headers=headers).json()["task"]
     put_url = task["payload"]["output_path"].replace("http://testserver", "")
-    client.put(put_url, content=b"8743b52063cd84097a65d1633f5c74f5:my:pass:123\n")
+    client.put(put_url, content=b"5E884898DA28047151D0E56F8DC6292773603D0D:mysalt:my:pass:123\n")
     client.post(
         "/release-task",
         params={"worker_id": wid, "task_id": task["task_id"]},

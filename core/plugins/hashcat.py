@@ -39,12 +39,17 @@ def _validate_hash_inputs(target_hash: Optional[str], hash_mode: Any) -> Tuple[s
     return target_hash.strip(), mode_str
 
 
-def parse_cracked_password(raw_output: str) -> str:
-    """Extract only the password from hashcat '<hash>:<password>' output, preserving ':' inside passwords."""
+def parse_cracked_password(raw_output: str, target_hash: Optional[str] = None) -> str:
+    """Extract only the password from hashcat output by stripping '<target_hash>:' case-insensitively."""
+    prefix = f"{target_hash.strip()}:" if target_hash else None
+    prefix_lower = prefix.lower() if prefix else None
+
     for line in raw_output.splitlines():
         cleaned = line.rstrip("\r\n")
         if not cleaned:
             continue
+        if prefix_lower and cleaned.lower().startswith(prefix_lower):
+            return cleaned[len(prefix_lower) :]
         if ":" in cleaned:
             return cleaned.split(":", 1)[1]
         return cleaned
@@ -308,7 +313,10 @@ class HashcatPlugin(BasePlugin):
         if has_result and result_key:
             try:
                 raw_text = storage.download_bytes(result_key).decode("utf-8", errors="replace")
-                cracked_password = parse_cracked_password(raw_text) or "See results"
+                cracked_password = (
+                    parse_cracked_password(raw_text, target_hash=task.payload.params.get("target_hash"))
+                    or "See results"
+                )
             except Exception:
                 cracked_password = "See results"
 
